@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dir D:myknowledgewiki_rag *)",
+      "PowerShell($items = Get-ChildItem D:\\\\myknowledge\\\\wiki_rag -Force; \"Count: $\\($items.Count\\)\"; $items | ForEach-Object { \"$\\($_.Mode\\) $\\($_.Name\\)\" })",
+      "PowerShell($raw = Get-ChildItem D:\\\\myknowledge\\\\wiki_rag\\\\raw -Force; \"raw count: $\\($raw.Count\\)\"; $raw | ForEach-Object { \"$\\($_.Mode\\) $\\($_.Name\\)\" }; $wiki = Get-ChildItem D:\\\\myknowledge\\\\wiki_rag\\\\wiki -Force; \"wiki count: $\\($wiki.Count\\)\"; $wiki | ForEach-Object { \"$\\($_.Mode\\) $\\($_.Name\\)\" })",
+      "PowerShell(Test-Path D:\\\\myknowledge\\\\wiki_rag\\\\CLAUDE.md; Get-ChildItem D:\\\\myknowledge\\\\wiki_rag\\\\.claude -Force | ForEach-Object { \"$\\($_.Mode\\) $\\($_.Name\\)\" })"
+    ]
+  }
+}
