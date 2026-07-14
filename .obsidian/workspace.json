@@ -13,12 +13,12 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "wiki/数据相关.md",
+                "file": "wiki/面试.md",
                 "mode": "preview",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "数据相关"
+              "title": "面试"
             }
           }
         ]
@@ -156,13 +156,13 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "wiki/数据相关.md",
+                "file": "wiki/面试.md",
                 "followCursor": false,
                 "showSearch": false,
                 "searchQuery": ""
               },
               "icon": "lucide-list",
-              "title": "数据相关 的大纲"
+              "title": "面试 的大纲"
             }
           }
         ],
@@ -185,24 +185,29 @@
   },
   "active": "d93a5509f71ca84f",
   "lastOpenFiles": [
+    "wiki/实际场景.md.tmp.23108.5a730a5211a9",
+    "wiki/亚马逊广告AI助手-RAG增强方案v2.md.tmp.23108.4cd2639db6f3",
+    "raw/项目介绍.md",
+    "wiki/实际场景.md",
+    "wiki/实际场景.md.tmp.23108.eff7662ce98a",
+    "raw/knowwhere-rag记忆层",
+    "wiki/数据相关.md.tmp.23108.59bceb75fd0d",
+    "wiki/数据相关.md.tmp.23108.d992ba8fd8fa",
+    "wiki/数据相关.md.tmp.23108.99d119f38507",
+    "wiki/亚马逊广告AI助手-RAG开发技术方案.md.tmp.23108.bb7ea243b549",
+    "wiki/亚马逊广告AI助手-简历项目描述.md.tmp.23108.e0e211795f56",
+    "wiki/亚马逊广告AI助手-策略知识图谱设计.md.tmp.23108.895adfecfae3",
+    "wiki/亚马逊广告AI助手-RAG增强方案v2.md.tmp.23108.7b6b84be2758",
+    "wiki/亚马逊广告AI助手-简历项目描述.md",
+    "wiki/常见问题.md",
+    "wiki/数据相关.md",
+    "wiki/亚马逊广告AI助手-活动投放工作流.md",
+    "wiki/亚马逊广告AI助手-策略知识图谱设计.md",
+    "wiki/面试.md",
     "其他/给我出一些rag面试题.md",
     "wiki/rag技术文档.md",
-    "wiki/数据相关.md",
-    "wiki/面试.md",
-    "wiki/常见问题.md",
     "wiki/亚马逊广告AI助手-项目难点.md",
-    "wiki/亚马逊广告AI助手-策略知识图谱设计.md",
-    "wiki/数据相关.md.tmp.2405884.618f24a3c083",
-    "wiki/数据相关.md.tmp.2405884.2b5b6c623959",
-    "wiki/数据相关.md.tmp.2405884.9ccba4df420d",
-    "wiki/数据相关.md.tmp.2405884.05e5cebf8764",
-    "wiki/数据相关.md.tmp.2405884.48213f7690fb",
-    "wiki/数据相关.md.tmp.2405884.32ce7143d0e2",
-    "wiki/数据相关.md.tmp.2405884.a0bc5c9f5b91",
-    "wiki/数据相关.md.tmp.2405884.0c7b389bdf6c",
     "wiki/亚马逊广告AI助手-RAG方案.md",
-    "wiki/数据相关.md.tmp.2405884.6274847e5148",
-    "wiki/常见问题.md.tmp.2405884.3cc03717f18d",
     "wiki/亚马逊广告AI助手-RAG检索评估平台方案.md",
     "wiki/亚马逊广告AI助手-RAG开发技术方案.md",
     "wiki/亚马逊广告AI助手-RAG增强方案v2.md",
@@ -215,10 +220,6 @@
     "搜一下一些比较精细化的亚马逊广告投放策略，然后告诉我可以怎么优化整个rag端到段的效果，准确率、召回率、相关性.md",
     "raw/Rag检索策略有哪些.md",
     "raw/Pagedindex是不是可以解决这个问题.md",
-    "raw/Agentic rag是什么.md",
-    "raw/Pageindex可以在这里用吗，还有Graphrag.md",
-    "raw/我选择PG数据库，还有多租户，实现这个数据库查询权限的隔离.md",
-    "raw/我的策略比较详细，比如SP广告类型投放品低于类目平均A，cos连续3天不出单，则暂停推广品这样，包括策略对象，策略标签，策略动作.md",
-    "raw/我想做一个知识库检索和数据库接口查询得rag，怎么做，场景是亚马广告投放系统得ai助手.md"
+    "raw/Agentic rag是什么.md"
   ]
 }

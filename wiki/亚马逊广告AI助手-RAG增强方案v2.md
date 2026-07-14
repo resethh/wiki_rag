@@ -326,17 +326,19 @@ PageIndex 的 LLM 树遍历**确实能理解「不」**（不会像向量混淆�
 | 字段 | 类型 | 来源 | 说明 / 取值 |
 |---|---|---|---|
 | `strategy_id` | text | 自动提取 | 主键，向量表用它回连结构化表 |
-| `ad_type` | text | **结构化字段**（读 `object.ad_type`） | `SP`/`SB`/`SD`/`SBV` — **一级标签** |
+| `ad_type` | text | **结构化字段**（顶层字段） | `SP`/`SB`/`SD`/`SBV` — **一级标签**（2026-07 起从 `object.ad_type` 提到顶层） |
 | `level` | text | **结构化字段**（读 `object.level`） | `campaign`/`adgroup`/`keyword`/`targeting` — **二级标签** |
 | `action_type` | text | **结构化字段**（读 `action.type`） | `pause`/`resume`/`bid_up`/`bid_down`/`negate`/`expand` — **三级标签（动作方向）** |
+| `category` | text | **结构化字段**（读 `category`） | 业务分类：`出价优化`/`预算管理`/`挖词否词`/`低效清理`/`防御` 等（策略分类维度） |
 | `involve_bid` | boolean | **规则推断** | `action_type ∈ {bid_up, bid_down, adjust_bid}` → 程序直接算，**这是解决「不调整竞价」否定语义的关键字段** |
 | `signal_type` | text[] | **规则推断**（映射 `conditions`）/ LLM 兜底 | **四级标签（触发信号）**：`low_acos`/`high_acos`/`no_orders`/`high_impr_low_ctr`/`budget_short`/`rank_drop`/`search_term_anomaly` |
+| `guards` | jsonb | **结构化字段**（读 `guards`） | **数据护栏**：`{skip_days, min_clicks, lookback_days}` — 决定"数据够不够格触发判定"，非触发条件本身（§8.3） |
 | `labels` | text[] | 人工 / LLM | 自由文本标签（如 `低效`/`暂停候选`） |
 | `priority` | int | 人工 | 冲突时的优先级（配合 §7 冲突检测） |
 | `status` | text | 人工 | `active`/`inactive` |
-| `owner_scope` | text | 自动提取 | `system`/`tenant`/`personal` — 驱动 RLS 隔离 |
+| `owner_scope` | text | 自动提取 | `system`/`tenant`/`personal` — 〔多租户字段，2026-07-14 决策单租户下可移除〕 |
 | `created_by` | uuid | 自动提取 | 创建者，个人策略隔离用 |
-| `tenant_id` | uuid | 自动提取 | 租户隔离 |
+| `tenant_id` | uuid | 自动提取 | 〔多租户字段，同上，单租户下移除〕 |
 | `execution_count` | int | **自动累加**（每次执行 +1） | **PageRank 边权重**（§7.4），也作召回热度信号 |
 | `updated_at` | timestamptz | 自动提取 | |
 
@@ -451,6 +453,40 @@ scores = nx.pagerank(G, weight='execution_count')  # 历史执行次数做边权
 > **入库归属**：8.1 的阈值规则 → 结构化策略表（执行诊断用）；8.2 的方法论 → 知识库/SOP（PageIndex 检索，策略咨询用）。两者通过 §5 检索 + §7 图谱关联。
 
 来源：raw#6 §一（精细化策略全文）。
+
+### 8.3 策略六维度结构 + 数据护栏（2026-07-14 联网校准）
+
+> **结论**：联网核实主流广告工具后，策略对象锁定为**六维度**结构，并**新增 `guards` 数据护栏**——这是 raw 和早期 wiki 都缺、而真实工具标配的一层。策略数据模型完整定义见 [[亚马逊广告AI助手-RAG方案]] §8.1。
+
+**六维度**（对齐真实规则引擎）：
+
+| 维度 | 字段 | 结构化用途 | 检索标签 |
+|---|---|---|---|
+| ① 广告类型 | `ad_type` | 执行范围 | 一级标签 |
+| ② 策略对象 | `object.level / targeting_type` | 作用对象 | 二级标签 |
+| ③ 策略分类 | `category` / `labels` | 业务归类 | 分类 / 自由标签 |
+| ④ 策略条件 | `conditions[]` + `condition_logic` | **执行诊断精确判定** | `signal_type`（四级标签） |
+| ⑤ 过滤条件 | `guards.{skip_days, min_clicks, lookback_days}` | **数据充分性护栏** | —（不参与语义召回） |
+| ⑥ 策略动作 | `action.type / target / value` | 执行什么 | 三级标签（动作方向） |
+
+**`guards` 三字段（真实工具标配，防误触发）**：
+
+| 字段 | 含义 | 为什么必须有 |
+|---|---|---|
+| `skip_days` | 跳过最近 N 天（如 3）数据 | 亚马逊转化**归因有延迟**，不跳会拿不完整数据误触发 |
+| `min_clicks` | 达到 X 次点击才评估（如 20） | 5–10 次点击是噪声；「够 1 单的平均点击数」才动手 |
+| `lookback_days` | 只看近 N 天（如 14） | 老数据不该触发当前动作 |
+
+> **易混点**：「点击」作**触发条件**（`clicks>25`「点击多但没单」）进 `conditions`；作**样本门槛**（`min_clicks`）进 `guards`。前者决定"要不要动作"，后者决定"数据够不够格判定"——两者分开是真实工具的共识。
+
+**真实工具形态（规则型 vs 算法型）**：Pacvue = 可编辑多指标规则（透明可 inspect）；Perpetua = 目标驱动黑盒（设目标 ACOS，AI 自跑）；Sellozo = 可视化 + 目标混合。**本项目属"规则型 + 可解释"派**——结构化策略库 + 冲突可检测 + 有据可查，正是黑盒算法给不了的差异化。业界另一共识：**别只用 ACOS 单指标触发**，要多条件 AND（印证本项目 `condition_logic:AND` 设计）。
+
+来源（联网 2026-07-14）：
+- 〔厂商文档/帮助中心〕Perpetua `perpetua.io/blog-amazon-ppc-ai-vs-rules-based-automation/`；Channable 帮助中心 `helpcenter.channable.com/hc/en-us/articles/13067146770706`；Helium 10 KB `kb.helium10.com/hc/en-us/articles/30652023014939`。
+- 〔工程/评测博客（旁证）〕SellerMate `sellermate.ai/post/amazon-ppc-automation-guide`；Optmyzr `optmyzr.com/blog/acos-based-bidding-amazon-ads/`；DataFeedWatch `datafeedwatch.com/blog/amazon-ppc-automation`。
+- 访问日期 2026-07-14。层级越低措辞越保守：`guards` 三字段（skip_days/min_clicks/lookback）在厂商帮助中心与多篇博客交叉出现，可信度较高；具体阈值（20 clicks / 3 skip days）为示例默认，实际由业务专家标定。
+
+> [!gap] **`action.type` 枚举缺"预算调整"动作**。当前枚举 `pause/resume/bid_up/bid_down/negate/expand` 只覆盖出价/状态/否定，没有独立的预算动作。导致"预算调整策略"这类查询只能靠 `category='预算管理'` / `signal_type='budget_short'` 从**触发信号侧**过滤，**动作侧无法精确命中**，图谱里也连不成 `PERFORMS→Action(budget)` 边。若预算调整是高频场景，建议枚举补 `budget_up / budget_down / budget_reallocate`。执行示例见 [[实际场景]] 场景三·查询2。
 
 ---
 

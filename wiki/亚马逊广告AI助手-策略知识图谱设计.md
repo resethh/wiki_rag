@@ -93,7 +93,9 @@ updated: 2026-06-08
 | `priority` | int | 冲突时优先级 |
 | `status` | enum | active/inactive |
 | `owner_scope` | enum | system/tenant/personal |
+| `category` | enum | 策略分类（出价优化/预算管理/挖词否词/低效清理/防御…），冗余便于过滤 |
 | `execution_count` | int | 历史执行次数 → PageRank 边权重来源 |
+| `guards` | jsonb | 数据护栏 `{skip_days, min_clicks, lookback_days}` — **作 Strategy 属性存，不建边**（是判定护栏，非关系） |
 | `description` | text | 自然语言描述（与 `strategy_vectors` 同源） |
 
 ### 4.2 其余 8 类节点

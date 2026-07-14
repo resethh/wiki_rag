@@ -8,12 +8,24 @@ sources:
   - raw/Pageindex可以在这里用吗，还有Graphrag.md
   - raw/Agentic rag是什么.md
   - raw/搜一下一些比较精细化的亚马逊广告投放策略，然后告诉我可以怎么优化整个rag端到段的效果，准确率、召回率、相关性.md
-updated: 2026-05-20
+updated: 2026-07-14
 ---
 
 # 亚马逊广告 AI 助手 — RAG 方案
 
 > 本文档汇总项目的需求、架构与关键决策。所有断言均可回溯到 `raw/` 资料；未在 raw 中明示的判断会标 **〔推断〕**。
+
+> [!important] 2026-07-14 架构决策（尚未传导到下文正文，先记于此）
+> 用户确认两点重大范围收敛，**下文多处内容据此作废/降级**，后续统一改正前以本条为准：
+> 1. **取消 SaaS 多租户**：策略库只有**单租户**概念（不再有 tenant 层）。
+> 2. **系统不提供数据查询**：AI 助手**不查实时业绩数据**，只**根据标签/指标推荐策略**——即"给定标签/指标 → 召回并推荐匹配策略"，不做数据取数与执行诊断的实时条件判定。
+>
+> **受影响、需后续改正的内容**（本次按"只记决策"未改正文）：
+> - **整套多租户 / RLS / 连接池身份注入作废**：§2 权限模型、§10 全节、§9.2 工具签名的 `ctx`、[[亚马逊广告AI助手-RAG开发技术方案]] §3.4/§7/§9、[[亚马逊广告AI助手-策略知识图谱设计]] §12.4（workspace-per-tenant）、[[亚马逊广告AI助手-简历项目描述]] 里"多租户 RLS 隔离"表述——单租户下这些复杂度基本可整体移除（正好消解此前担心的 RLS + 连接池代价）。
+> - **数据查询相关降级/移除**：§3 的"数据型/混合型"意图、§9.2 业绩查询工具函数、§9.3 Text2SQL 对比、§8.4 策略执行诊断中"并行查数据判定条件"一步 → 均不再是核心；策略推荐改为**基于标签/指标的召回排序**，不依赖实时取数。
+> - **仍成立**：知识库检索（PageIndex）、策略库语义检索 + Metadata Filter + 精排、意图路由（收敛为知识/策略两类为主）、策略知识图谱与冲突检测、RAGAS 评估。
+>
+> 待用户确认后，再把上述改正传导进各文档正文（现为 gap）。
 
 ---
 
@@ -248,25 +260,40 @@ FAQ：问答对作整体 chunk，不再拆
 {
   "strategy_id": "SP_001",
   "name": "SP 投放品低效暂停策略",
-  "object": {
-    "ad_type": "SP",
+  "ad_type": "SP",                               // ① 广告类型（提到顶层：一级标签 / 高频过滤维度）
+  "object": {                                    // ② 策略对象
     "level": "targeting",
     "targeting_type": "product"
   },
+  "category": "低效清理",                         // ③ 策略分类（业务归类：出价优化/预算管理/挖词否词/低效清理/防御…）
   "labels": ["低效", "暂停候选", "ACOS 优化"],
-  "conditions": [
-    { "metric": "acos", "operator": "lt", "value": "category_avg" },
+  "conditions": [                                // ④ 策略条件（精确判定）
+    { "metric": "acos", "operator": "gt", "value": "category_avg" },   // 修正：high_acos 才暂停，与 §8.4 自洽
     { "metric": "orders", "operator": "eq", "value": 0, "window": "3d", "continuous": true }
   ],
   "condition_logic": "AND",
-  "action": { "type": "pause", "target": "targeting", "notify": true },
+  "signal_type": ["high_acos", "no_orders"],     // ④' 条件标签（检索召回用，四级标签，映射 conditions）
+  "guards": {                                    // ⑤ 过滤条件 / 数据护栏（真实工具标配）
+    "skip_days": 3,                              //    归因延迟：跳过最近 3 天数据
+    "min_clicks": 20,                            //    点击门槛：样本够才判定
+    "lookback_days": 14                          //    回看窗口
+  },
+  "action": { "type": "pause", "target": "targeting", "value": null, "notify": true }, // ⑥ 策略动作
+  "involve_bid": false,                          // 规则推断（由 action.type 派生）
   "priority": 2,
   "status": "active",
-  "owner_scope": "personal",   // system / tenant / personal
-  "created_by": "<user_id>",
-  "tenant_id": "<tenant_id>"
+  "execution_count": 0,
+  "owner_scope": "personal"    // 〔多租户字段：按 2026-07-14 决策，单租户下可移除，见文首决策块〕
 }
 ```
+
+> **策略六维度**（对齐真实广告工具的规则引擎结构）：① `ad_type` 广告类型 → ② `object` 策略对象 → ③ `category`/`labels` 策略分类 → ④ `conditions`+`signal_type` 策略条件（**精确判定 + 条件标签双表达**）→ ⑤ `guards` 过滤条件（数据护栏）→ ⑥ `action` 策略动作。
+
+**两个关键区分（易混）**：
+- **条件双表达**：`conditions`（精确 `metric/operator/value`，执行诊断跑判定）↔ `signal_type`（`high_acos`/`no_orders` 等标签，自然语言检索召回）。同一条件两副面孔，用 `strategy_id` 对齐（双轨存储见 §8.2）。
+- **`guards` 是护栏不是触发条件**：`skip_days`（归因延迟跳过最近 N 天）/ `min_clicks`（样本门槛）/ `lookback_days`（回看窗口）——决定"数据够不够格触发判定"，与"要不要执行动作"的 `conditions` 分开。避免用不完整/噪声数据误触发。「点击」两种角色要分清：作**触发条件**（`clicks>25`）进 `conditions`，作**样本门槛**（`min_clicks`）进 `guards`。
+
+> 联网参考（2026-07-14）：真实广告自动化工具（Pacvue / Optmyzr / SellerMate / Channable / Helium 10）的策略均为 `IF 多条件 AND → THEN 动作` 结构，且都带 skip_days（归因延迟）/ min_clicks（点击门槛）/ lookback（回看）三类护栏。URL 与来源层级见 [[亚马逊广告AI助手-RAG增强方案v2]] §8.3。
 
 ### 8.2 双轨存储
 
@@ -277,7 +304,7 @@ FAQ：问答对作整体 chunk，不再拆
 def strategy_to_text(strategy):
     return f"""
     策略名称：{strategy['name']}
-    适用对象：{strategy['object']['ad_type']} 广告的 {strategy['object']['level']}
+    适用对象：{strategy['ad_type']} 广告的 {strategy['object']['level']}
     标签：{', '.join(strategy['labels'])}
     触发条件：{format_conditions(strategy['conditions'])}
     执行动作：{strategy['action']['type']}

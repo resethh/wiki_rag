@@ -5,7 +5,7 @@ sources:
   - wiki/亚马逊广告AI助手-RAG方案.md
   - wiki/亚马逊广告AI助手-RAG增强方案v2.md
   - wiki/亚马逊广告AI助手-策略知识图谱设计.md
-updated: 2026-06-08
+updated: 2026-07-14
 ---
 
 # 亚马逊广告 AI 助手 — RAG 开发技术方案
@@ -143,15 +143,17 @@ CREATE TABLE strategies (
     strategy_id     text PRIMARY KEY,
     name            text NOT NULL,
     ad_type         text, level text, action_type text,
+    category        text,                       -- 策略分类（出价优化/预算管理/挖词否词/低效清理/防御）
     involve_bid     boolean,                    -- 规则推断: action_type ∈ {bid_up,bid_down,adjust_bid}
     signal_type     text[],                     -- 规则推断（映射 conditions）
     labels          text[],
     conditions      jsonb NOT NULL,             -- [{metric,operator,value,window,continuous}]
     condition_logic text DEFAULT 'AND',
-    action          jsonb NOT NULL,             -- {type,target,notify}
+    guards          jsonb,                      -- 数据护栏 {skip_days,min_clicks,lookback_days}（真实工具标配，防误触发，v2 §8.3）
+    action          jsonb NOT NULL,             -- {type,target,value,notify}
     priority        int DEFAULT 5,
     status          text DEFAULT 'active',
-    owner_scope     text NOT NULL,              -- system/tenant/personal
+    owner_scope     text NOT NULL,              -- system/tenant/personal〔多租户字段，2026-07-14 决策单租户下可移除〕
     paired_strategy_id text,                    -- pause↔resume 配对（图谱 §13）
     execution_count int DEFAULT 0,              -- PageRank 边权重
     created_by      uuid, tenant_id uuid,
@@ -164,7 +166,7 @@ CREATE TABLE strategy_vectors (
     strategy_id text REFERENCES strategies(strategy_id) ON DELETE CASCADE,
     description text,
     embedding   vector(1024),
-    ad_type text, level text, action_type text, involve_bid boolean,
+    ad_type text, level text, action_type text, category text, involve_bid boolean,
     signal_type text[], owner_scope text, tenant_id uuid
 );
 CREATE INDEX ON strategy_vectors USING hnsw (embedding vector_cosine_ops);
@@ -327,15 +329,28 @@ graph.add_conditional_edges("router", lambda s: "reject" if s["intent"]=="reject
 
 ## 7. 工具函数层（全带 ctx，RLS 生效）
 
+> **RLS + 连接池的头号坑**：RLS policy 读的是事务/会话变量，连接池复用**物理连接**——身份变量的生命周期只要管错，就会 fail-closed（查询报错）或**静默串租户**（越权）。两条铁律：**① 只用 `SET LOCAL`（事务级），禁用 session 级 `SET`；② `set_config(...,true)` 必须和查询在同一个显式事务里**——否则 autocommit 下这条 local 设置的隐式事务一提交就当场失效。
+
 ```python
-# tools/base.py
+# tools/base.py — 正确用法：身份注入与查询同事务，连接只经此出口
+from contextlib import asynccontextmanager
+
 class BaseQueryTool:
-    async def conn(self, ctx: QueryContext):
-        c = await pool.acquire()
-        await c.execute("SELECT set_config('app.current_user_id',$1,true)", ctx.user_id)
-        await c.execute("SELECT set_config('app.tenant_id',$1,true)", ctx.tenant_id)
-        return c   # SQL 无需写 WHERE tenant_id，RLS 自动过滤
+    @asynccontextmanager
+    async def scoped_conn(self, ctx: QueryContext):
+        async with pool.acquire() as c:          # 归还时 asyncpg 会 reset，session GUC 不残留（但别依赖它兜底）
+            async with c.transaction():           # 关键：显式事务，SET LOCAL 才不会当场失效
+                await c.execute("SELECT set_config('app.tenant_id', $1, true)", ctx.tenant_id)
+                await c.execute("SELECT set_config('app.current_user_id', $1, true)", ctx.user_id)
+                yield c                            # 调用方在同一事务内查询；SQL 无需写 WHERE tenant_id，RLS 自动过滤
+            # 出 transaction → COMMIT，事务级变量自动清；出 acquire → 干净归还池子
+
+# ❌ 反例（原示例的坑）：
+#   1) set_config(...,true) 未包事务 → autocommit 下当场失效 → 查询读到空身份 → policy 报错（坏但安全）
+#   2) 见坏就改 session 级 SET 规避 → 连接池复用把上一租户身份带给下一请求 → 静默越权（多租户灾难）
 ```
+
+> **前置 PgBouncer 时**：transaction 模式下**只有 `SET LOCAL` 安全**（事务结束即清）；statement 模式不保证事务边界，**不可用**。`SET LOCAL role` 若用字符串拼接有注入风险，role 不能参数化 → 走白名单 + `quote_ident`。验收只信**跨租户用例**：设 A 身份查 B 数据必须为空（§11 单测重点）。
 
 工具清单（v1 §9.2；执行类 Phase2）：
 - 业绩：`get_campaign_performance` / `get_keyword_performance` / `get_budget_status` / `get_asin_performance` / `get_trend_analysis`
@@ -445,6 +460,7 @@ PG 需装 `vector` + `age` 扩展。模型推理服务可 GPU。
 |---|---|---|
 | **embedding 锁定** | 选错要全量重嵌 | 开工前定死 bge-m3/1024（图谱 §12.3）；与 v1 §15「embedding 可切换」冲突，**取后者作废** |
 | **LightRAG 多租户 #1927** | workspace 单例 bug | 复核所用版本是否修复；否则 workspace-per-tenant（图谱 §12.4），图谱整体在 Phase3 才上，不阻塞 P1 |
+| **RLS + 连接池** | `set_config(...,true)` 未包事务当场失效；session 级 `SET` 经池复用**静默串租户** | 统一封装 `scoped_conn`：显式事务 + `SET LOCAL`（§7）；跨租户用例必测 |
 | **执行写操作安全** | AI 绕过确认直接调 Ads API | confirmation_token 卡点 + 限频 + 审计表；P1 只生成模板不调 API |
 | **PG+AGE 运维** | AGE 扩展成熟度 | P1 不依赖图谱；P3 上线前做 AGE vs Neo4j 压测〔推断〕 |
 | **数仓→PG 业绩同步** | 数据新鲜度/量级 | 同步链路另行设计（本文未覆盖，留 gap） |

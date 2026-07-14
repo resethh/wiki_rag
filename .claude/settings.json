@@ -1,0 +1,35 @@
+{
+  "env": {
+    "ANTHROPIC_AUTH_TOKEN": "sk-62EMmmSqL1dAEpngrZd5jI1lD07UZyn3mDIT1qm8fhRT9MkG",
+    "ANTHROPIC_BASE_URL": "https://maas.marketingforce.com",
+    "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
+    "ANTHROPIC_MODEL": "claude-opus-4-8"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(claude code *)",
+      "Bash(claude plugin *)",
+      "Bash(python -c ' *)",
+      "Bash(python -m py_compile app/config.py app/main.py app/schedule_celery/app.py app/schedule_celery/bootstrap.py app/schedule_celery/tasks.py app/scheduler_seam/_manager.py app/scheduler_seam/_patch.py app/scheduler_seam/redbeat_entries.py scripts/sync_redbeat.py agent/demo.py)",
+      "Bash(python -c \"import redis; from redis import Redis; print\\('redis import OK'\\)\")",
+      "Bash(docker compose *)",
+      "Bash(python -c \"import sys; sys.path.insert\\(0, '.'\\); from app.main import app; print\\('Import successful'\\)\")",
+      "Bash(grep -oE \"[A-Z_]{3,}\")",
+      "Bash(PYTHONUTF8=1 python -c ' *)",
+      "Bash(python -m py_compile app/config.py app/main.py app/schedule_celery/bootstrap.py agent/demo.py)",
+      "Bash(PYTHONUTF8=1 PYTHONPATH=. python -m uvicorn app.main:app --host 127.0.0.1 --port 8000)",
+      "Bash(echo \"FastAPI 启动中，PID=$!\")",
+      "Bash(netstat -ano)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "WebSearch",
+      "WebFetch(domain:zhuanlan.zhihu.com)"
+    ]
+  },
+  "skills": {
+    "paths": [
+      ".claude/skills",
+      ".agents/skills"
+    ]
+  }
+}
