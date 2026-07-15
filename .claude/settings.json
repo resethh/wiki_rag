@@ -3,7 +3,7 @@
     "ANTHROPIC_AUTH_TOKEN": "sk-62EMmmSqL1dAEpngrZd5jI1lD07UZyn3mDIT1qm8fhRT9MkG",
     "ANTHROPIC_BASE_URL": "https://maas.marketingforce.com",
     "CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS": "1",
-    "ANTHROPIC_MODEL": "claude-opus-4-8"
+    "ANTHROPIC_MODEL": "qwen3.7-max"
   },
   "permissions": {
     "allow": [
@@ -23,7 +23,16 @@
       "Skill(update-config)",
       "Skill(update-config:*)",
       "WebSearch",
-      "WebFetch(domain:zhuanlan.zhihu.com)"
+      "WebFetch(domain:zhuanlan.zhihu.com)",
+      "WebFetch(domain:github.com)",
+      "Skill(claude-api)",
+      "Skill(claude-api:*)",
+      "Read(//d/AIcode/knowhere/**)",
+      "Read(//d/AIcode/knowhere/packages/shared-python/shared/services/retrieval/execution/**)",
+      "Read(//d/AIcode/knowhere/packages/shared-python/shared/services/publication/**)",
+      "Read(//d/AIcode/knowhere/apps/api/app/mcp/**)",
+      "Read(//d/AIcode/knowhere/packages/shared-python/shared/services/**)",
+      "Bash(dir \"D:\\\\AIcode\\\\knowhere\" /b)"
     ]
   },
   "skills": {
